@@ -1,170 +1,112 @@
-# Marthi-et-al-2025-MedVisionLlama-Pre-Trained-LLM-Layers-to-Enhance-Medical-Image-Segmentation
+# Reproducing MedVisionLlama: Engineering Validation and Staged Experimental Analysis
 
-> Bilingual paper reproduction report for **MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation**
+> An independent, single-GPU reproduction of **MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation**.
 
----
+This repository documents a rigorous attempt to reproduce and critically evaluate a recent medical image segmentation method that integrates frozen layers from a pre-trained large language model. Rather than treating a successful launch as the endpoint, I restored the full experiment pipeline, resolved blocking implementation failures, designed controlled comparisons, and reported both confirming and non-confirming results transparently.
 
-## 中文简介
+## Research Contribution
 
-本仓库记录了我对论文 **MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation** 的复现过程，包括：
+This work demonstrates the ability to turn an incomplete or unstable research codebase into an inspectable experimental workflow:
 
-- 原始仓库环境恢复
-- 训练 / 验证 / 测试链路排障
-- `ViT_Baseline` 与 `MedVisionLlama` 的对照实验
-- 单卡环境下的多组设置验证
-- 曲线、CSV、结果分析与复现总结
+- **Research-code recovery:** restored the training, validation, testing, metric, logging, and visualization pipeline.
+- **Root-cause-oriented debugging:** traced CUDA indexing failures, metric-memory failures, incomplete result logging, and headless plotting stalls to their underlying implementation points.
+- **Controlled empirical evaluation:** compared `ViT_Baseline` and `MedVisionLlama` under matched single-GPU conditions and data fractions.
+- **Scientific judgment:** distinguishes engineering reproducibility from performance reproducibility and reports deviations from the paper's central performance claim without overstating the evidence.
 
-本项目并不把“代码跑通”视为复现终点，而是尽可能在有限算力条件下，完成**工程复现 + 阶段性科学验证**。
-
----
-
-## English Overview
-
-This repository documents my reproduction of the paper:
-
-**MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation**
-
-The project includes:
-
-- environment recovery
-- debugging the training / validation / testing pipeline
-- controlled comparisons between `ViT_Baseline` and `MedVisionLlama`
-- multiple single-GPU experiment settings
-- result logging, curve visualization, and reproduction analysis
-
-This repository is intended not only to show that the code runs, but also to provide an **engineering reproduction with partial scientific validation** under constrained compute.
+The result is a reproducible, evidence-based record of what holds, what does not yet hold, and what should be investigated next.
 
 ---
 
-# 1. Original Paper / 原论文
+## 1. Original Paper
 
-**Title**  
-MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation
+**Title:** *MedVisionLlama: Leveraging Pre-Trained Large Language Model Layers to Enhance Medical Image Segmentation*
 
-**Main idea / 核心思想**  
-The paper incorporates frozen layers from a pre-trained large language model into a medical segmentation framework, aiming to enhance feature refinement and improve segmentation, especially under limited data settings.
-
-论文尝试将预训练大语言模型中的冻结层引入医学图像分割框架，在低数据场景下提升分割能力。
+**Central idea:** The method introduces frozen layers from a pre-trained large language model into a medical image segmentation architecture, with the goal of improving feature refinement—particularly in limited-data settings.
 
 ---
 
-# 2. Reproduction Scope / 复现范围
+## 2. Reproduction Scope
 
-## 中文
+All experiments were conducted on **one RTX PRO 6000 GPU**. Given this compute constraint, I adopted a staged experimental design rather than claiming a direct, full-scale replication of the original training regime.
 
-由于本复现使用的是**单卡 RTX PRO 6000 ×1**，因此采用了**分阶段复现策略**，而不是直接追求论文原始大规模实验的完全一致。
+The completed scope includes:
 
-当前已完成内容包括：
-
-- `ViT_Baseline` 跑通
-- `MedVisionLlama` 跑通
-- Llama 权重加载成功
-- `Task01_BrainTumour` 多组实验完成
-- 训练曲线 / CSV / 测试指标保存
-- 关键工程问题修复
-
-## English
-
-Because this reproduction was conducted on **a single RTX PRO 6000 GPU**, I adopted a staged strategy instead of directly targeting a full-scale replication of the original large-compute setup.
-
-Completed scope includes:
-
-- successful runs of `ViT_Baseline`
-- successful runs of `MedVisionLlama`
+- end-to-end runs of `ViT_Baseline` and `MedVisionLlama`
 - successful loading of Llama checkpoints
-- multiple experiments on `Task01_BrainTumour`
-- saved curves / CSV logs / test metrics
-- major engineering bug fixes
+- training, validation, and testing on `Task01_BrainTumour`
+- experiments with 10% and 30% data fractions, plus a reported full-evaluation setting
+- persistent storage of learning curves, CSV logs, and test metrics
+- implementation-level fixes required for stable single-GPU execution
 
 ---
 
-# 3. Hardware and Environment / 硬件与环境
+## 3. Environment
 
-## Hardware / 硬件
+### Hardware
 
 - GPU: **RTX PRO 6000 ×1**
 - Batch size: `1`
 
-## Software / 软件
+### Software
 
 - Python
 - PyTorch
-- MONAI / related medical imaging dependencies
-- custom environment: `medvision_env`
+- MONAI and related medical-imaging dependencies
+- Custom environment: `medvision_env`
 
 ---
 
-# 4. Dataset / 数据集
+## 4. Dataset and Shared Configuration
 
-主要实验数据集：
+**Dataset:** `Task01_BrainTumour`
 
-- `Task01_BrainTumour`
-
-Main dataset used in this reproduction:
-
-- `Task01_BrainTumour`
-
-Common settings:
-
-- `data_file = ./Task01_BrainTumour/dataset.json`
-- `image_size = 128,128,128`
-- `patch_size = 8,8,8`
+| Setting | Value |
+| --- | --- |
+| Dataset manifest | `./Task01_BrainTumour/dataset.json` |
+| Image size | `128,128,128` |
+| Patch size | `8,8,8` |
+| Batch size | `1` |
 
 ---
 
-# 5. Key Engineering Fixes / 关键工程修复
+## 5. Engineering Contributions
 
-## 中文
+Stable experimentation required several targeted corrections to the original implementation. Each change addressed an observed failure mode rather than introducing a workaround.
 
-在正式实验前，我对原始仓库做了多处关键修复：
+### 5.1 OutputProjection reconstruction
 
-### 5.1 OutputProjection 修复
-原始 `OutputProjection` 使用 `unfoldNd.FoldNd`，在实际运行中会触发 CUDA scatter/gather 越界错误。  
-我将其改为：
+The original `OutputProjection` relied on `unfoldNd.FoldNd` and triggered CUDA scatter/gather index errors during execution. I reconstructed the projection path using:
 
-- `Linear`
-- reshape 到 patch grid
-- permute
-- reshape 回 `[B, C, H, W, D]`
+1. a `Linear` projection;
+2. reshaping to the patch grid;
+3. tensor permutation; and
+4. reshaping back to `[B, C, H, W, D]`.
 
-### 5.2 Metrics 修复
-原始 `nsd_score` 容易在前景点较多时 OOM。  
-我将其改为：
+This removed the faulty indexing path and enabled stable forward and backward passes.
 
-- surface voxel based
-- CPU computation
-- chunked `cdist`
+### 5.2 Memory-safe NSD evaluation
 
-并统一 `dice_score / nsd_score` 的返回行为，修复 `.item()` 类型问题。
+The original `nsd_score` implementation could exhaust memory when foreground voxel counts were high. I replaced it with a surface-voxel-based CPU implementation using chunked `cdist` calculations. I also standardized the return behavior of `dice_score` and `nsd_score`, resolving downstream `.item()` type errors.
 
-### 5.3 CSV Logging 修复
-补齐了：
+### 5.3 Complete and consistent experiment logging
+
+I extended CSV logging to retain:
 
 - `Test Loss`
 - `Test Dice`
 - `Test NSD`
 
-同时让日志、CSV 和曲线图保持一致。
+This keeps console logs, CSV records, and plotted curves aligned, making experiments easier to inspect and compare.
 
-### 5.4 Plot Blocking 修复
-将 `plt.show()` 改为 `plt.close()`，避免无图形终端环境下训练结束后阻塞。
+### 5.4 Headless visualization reliability
 
-## English
-
-Several engineering issues had to be fixed before stable experiments were possible:
-
-- OutputProjection was rewritten to avoid CUDA scatter/gather index errors
-- `nsd_score` was replaced with a more memory-safe implementation
-- CSV logging was extended to include test metrics
-- plotting was changed from `plt.show()` to `plt.close()` to avoid hanging in headless environments
-
-These fixes were necessary to obtain stable single-GPU runs. 
+I replaced `plt.show()` with `plt.close()` so training does not stall after completion in non-interactive environments.
 
 ---
 
-# 6. Experimental Settings / 实验设置
+## 6. Experimental Protocol
 
-## Common command / 通用命令
+### Common command
 
 ```bash
 python main.py \
@@ -175,104 +117,73 @@ python main.py \
   --batch_size 1 \
   --image_size 128,128,128 \
   --patch_size 8,8,8
-Model variants / 模型变体
-ViT_Baseline
-MedVisionLlama
-Data fraction settings / 数据比例设置
-dataset_fraction ten
-dataset_fraction thirty
-Evaluation settings / 评估方式
-e10
-30pct
-full_eval
 ```
 
-# 7. Main Results / 主要结果
-## Final metric comparison / 最终结果对照
-### A. 10% data, e10
-| Model          | Train Loss | Val Loss | Train Dice | Val Dice | Train NSD | Val NSD |
-| -------------- | ---------: | -------: | ---------: | -------: | --------: | ------: |
-| ViT_Baseline   |     0.1719 |   0.1593 |     0.6754 |   0.6976 |    0.5265 |  0.5262 |
-| MedVisionLlama |     0.1481 |   0.1634 |     0.7210 |   0.6902 |    0.5637 |  0.5536 |
+### Comparison axes
+
+| Dimension | Settings |
+| --- | --- |
+| Model variants | `ViT_Baseline`, `MedVisionLlama` |
+| Data fraction | `ten`, `thirty` |
+| Evaluation settings | `e10`, `30pct`, `full_eval` |
+| Metrics | loss, Dice, normalized surface distance (NSD) |
+
+---
+
+## 7. Main Results
+
+### A. 10% data, `e10`
+
+| Model | Train Loss | Val Loss | Train Dice | Val Dice | Train NSD | Val NSD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ViT_Baseline | 0.1719 | 0.1593 | 0.6754 | 0.6976 | 0.5265 | 0.5262 |
+| MedVisionLlama | 0.1481 | 0.1634 | 0.7210 | 0.6902 | 0.5637 | 0.5536 |
 
 ### B. 30% data
-| Model          | Train Loss | Val Loss | Test Loss | Train Dice | Val Dice | Test Dice | Train NSD | Val NSD | Test NSD |
-| -------------- | ---------: | -------: | --------: | ---------: | -------: | --------: | --------: | ------: | -------: |
-| ViT_Baseline   |     0.1510 |   0.1791 |    0.1839 |     0.7171 |   0.6642 |    0.6509 |    0.5484 |  0.5177 |   0.5012 |
-| MedVisionLlama |     0.2602 |   0.4799 |    0.4785 |     0.5097 |   0.0858 |    0.0852 |    0.4111 |  0.1908 |   0.1703 |
 
-### C. Full evaluation
-| Model          | Train Loss | Val Loss | Test Loss | Train Dice | Val Dice | Test Dice | Train NSD | Val NSD | Test NSD |
-| -------------- | ---------: | -------: | --------: | ---------: | -------: | --------: | --------: | ------: | -------: |
-| ViT_Baseline   |     0.1510 |   0.1791 |    0.1839 |     0.7171 |   0.6642 |    0.6509 |    0.5484 |  0.5177 |   0.5012 |
-| MedVisionLlama |     0.2602 |   0.4799 |    0.4785 |     0.5097 |   0.0858 |    0.0852 |    0.4111 |  0.1908 |   0.1703 |
+| Model | Train Loss | Val Loss | Test Loss | Train Dice | Val Dice | Test Dice | Train NSD | Val NSD | Test NSD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ViT_Baseline | 0.1510 | 0.1791 | 0.1839 | 0.7171 | 0.6642 | 0.6509 | 0.5484 | 0.5177 | 0.5012 |
+| MedVisionLlama | 0.2602 | 0.4799 | 0.4785 | 0.5097 | 0.0858 | 0.0852 | 0.4111 | 0.1908 | 0.1703 |
 
+### C. Reported full-evaluation run
 
-# 8. Result Interpretation / 结果解读
-## 中文
+| Model | Train Loss | Val Loss | Test Loss | Train Dice | Val Dice | Test Dice | Train NSD | Val NSD | Test NSD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ViT_Baseline | 0.1510 | 0.1791 | 0.1839 | 0.7171 | 0.6642 | 0.6509 | 0.5484 | 0.5177 | 0.5012 |
+| MedVisionLlama | 0.2602 | 0.4799 | 0.4785 | 0.5097 | 0.0858 | 0.0852 | 0.4111 | 0.1908 | 0.1703 |
 
-基于当前实验，可以得出以下结论：
+---
 
-## 8.1 工程复现成功
-- ViT_Baseline 已成功跑通
-- MedVisionLlama 已成功跑通
-- Llama 权重能够正确加载
-- 训练、验证、测试、CSV、曲线保存链路均已打通
-## 8.2 模型具备稳定学习能力
+## 8. Evidence-Based Interpretation
 
-在多组实验中，Loss 总体下降，Dice 与 NSD 总体上升，说明模型不是空训练，也不是伪收敛。
+### What was successfully reproduced
 
-## 8.3 当前结论更适合定义为“阶段性有效复现”
+The engineering pipeline is functional: both architectures can be trained; Llama checkpoints load correctly; and the training, validation, testing, metric, CSV, and visualization paths operate end to end. Across runs, loss decreases and Dice/NSD improve in meaningful settings, showing that the pipeline supports genuine learning rather than empty execution.
 
-在当前单卡、小规模设置下：
+### What the experiments show
 
-- 在 10% data, e10 中，两者整体表现接近
-    - ViT_Baseline 的最终 Val Dice 略高
-    - MedVisionLlama 的最终 Val NSD 略高
-- 在 30% data 设置下，ViT_Baseline 明显更稳定
-- 在当前这次 full_eval 中，MedVisionLlama 出现了明显退化，而 ViT_Baseline 保持了稳定表现
+- **10% data, `e10`:** the two methods are broadly comparable. `ViT_Baseline` achieves a slightly higher validation Dice score (0.6976 vs. 0.6902), whereas `MedVisionLlama` achieves a slightly higher validation NSD (0.5536 vs. 0.5262).
+- **30% data:** `ViT_Baseline` is materially more stable. The reported `MedVisionLlama` run degrades sharply on validation and test Dice/NSD.
+- **Reported full-evaluation run:** the same pattern remains: the baseline is stable while `MedVisionLlama` shows substantial degradation under the current configuration.
 
-因此，目前更稳妥的表述是：
+### Scientific conclusion
 
-> ### 本仓库已完成工程复现，并在 Task01_BrainTumour 上实现了可验证的阶段性实验复现；但在当前单卡设置下，尚未稳定复现论文中“MedVisionLlama 优于 ViT_Baseline”的核心性能结论。
+> This repository establishes an **engineering reproduction** and a **verifiable staged experimental reproduction** on `Task01_BrainTumour`. Under the present single-GPU configuration, it does **not** yet establish the paper's central claim that `MedVisionLlama` consistently outperforms `ViT_Baseline`.
 
-## 英文
+This distinction is intentional. A credible reproduction should preserve negative or mixed findings, identify the boundary of the current evidence, and turn the remaining mismatch into a concrete research question rather than an unsupported conclusion.
 
-Based on the current experiments:
+---
 
-## 8.1 Engineering reproduction is successful
-- ViT_Baseline runs successfully
-- MedVisionLlama runs successfully
-- Llama checkpoints load correctly
-- training / validation / testing / CSV / plotting pipelines are functional
-## 8.2 The models learn meaningful representations
+## 9. Representative Curves
 
-Across multiple runs, loss decreases while Dice and NSD improve, indicating real learning rather than degenerate behavior.
-
-## 8.3 The current status is best described as a partial scientific reproduction
-
-Under the current single-GPU setting:
-
-- On 10% data, e10, the two models are broadly comparable
-    - ViT_Baseline has slightly better final Val Dice
-    - MedVisionLlama has slightly better final Val NSD
-- On 30% data, ViT_Baseline is clearly more stable
-- In the current full_eval, MedVisionLlama shows strong degradation, while ViT_Baseline remains stable
-
-Therefore, the most accurate statement is:
-
-> ### This repository demonstrates a successful engineering reproduction and a verifiable staged experimental reproduction on Task01_BrainTumour, but it does not yet stably reproduce the paper’s core claim that MedVisionLlama consistently outperforms ViT_Baseline.
-
-The curves show that both models can learn under some settings, while the baseline remains more stable overall in the current single-GPU experiments.
-
-# 9. Representative Curves / 代表性曲线
-### ViT_Baseline (10% data, e10)
+### ViT_Baseline (10% data, `e10`)
 
 ![ViT Dice](assets/Task01_BrainTumour_ViT_Baseline_e10/Task01_BrainTumour_ViT_Baseline_e10_dice_curve.png)
 ![ViT Loss](assets/Task01_BrainTumour_ViT_Baseline_e10/Task01_BrainTumour_ViT_Baseline_e10_loss_curve.png)
 ![ViT NSD](assets/Task01_BrainTumour_ViT_Baseline_e10/Task01_BrainTumour_ViT_Baseline_e10_nsd_curve.png)
 
-### MedVisionLlama (10% data, e10)
+### MedVisionLlama (10% data, `e10`)
 
 ![MedVisionLlama Dice](assets/Task01_BrainTumour_MedVisionLlama_e10/Task01_BrainTumour_MedVisionLlama_e10_dice_curve.png)
 ![MedVisionLlama Loss](assets/Task01_BrainTumour_MedVisionLlama_e10/Task01_BrainTumour_MedVisionLlama_e10_loss_curve.png)
@@ -290,52 +201,41 @@ The curves show that both models can learn under some settings, while the baseli
 ![MedVisionLlama 30pct Loss](assets/Task01_BrainTumour_MedVisionLlama_30pct/Task01_BrainTumour_MedVisionLlama_30pct_loss_curve.png)
 ![MedVisionLlama 30pct NSD](assets/Task01_BrainTumour_MedVisionLlama_30pct/Task01_BrainTumour_MedVisionLlama_30pct_nsd_curve.png)
 
-# 10. Completed Experiments / 已完成实验
-- Task01_BrainTumour_ViT_Baseline
-- Task01_BrainTumour_ViT_Baseline_e10
-- Task01_BrainTumour_ViT_Baseline_30pct
-- Task01_BrainTumour_ViT_Baseline_full_eval
-- Task01_BrainTumour_MedVisionLlama_e10
-- Task01_BrainTumour_MedVisionLlama_30pct
-- Task01_BrainTumour_MedVisionLlama_full_eval
+---
 
-# 11. Limitations / 局限性
-## 中文
+## 10. Completed Experiments
 
-当前复现仍有以下局限：
+- `Task01_BrainTumour_ViT_Baseline`
+- `Task01_BrainTumour_ViT_Baseline_e10`
+- `Task01_BrainTumour_ViT_Baseline_30pct`
+- `Task01_BrainTumour_ViT_Baseline_full_eval`
+- `Task01_BrainTumour_MedVisionLlama_e10`
+- `Task01_BrainTumour_MedVisionLlama_30pct`
+- `Task01_BrainTumour_MedVisionLlama_full_eval`
 
-- 主要基于 Task01_BrainTumour
-- 使用的是单卡 RTX PRO 6000 ×1
-- 尚未扩展到更多 MSD 数据集
-- 尚未完成多随机种子重复实验
-- 当前结果仍不足以支持“严格论文级完全复现”
-## English
+---
 
-Current limitations include:
+## 11. Limitations and Next Questions
 
-- experiments are mainly based on Task01_BrainTumour
-- only a single RTX PRO 6000 ×1 GPU was used
-- more MSD datasets have not yet been evaluated
-- repeated multi-seed validation is still missing
-- the current evidence is not sufficient for a strict full paper-level reproduction claim
+The current evidence has clear boundaries:
 
-# 12. Future Work / 后续工作
-- extend experiments to more MSD datasets
-- standardize full evaluation more rigorously
-- run repeated trials with different seeds
-- investigate why MedVisionLlama_full_eval becomes unstable
-- try settings closer to the original paper configuration
+- evaluation is concentrated on `Task01_BrainTumour`
+- experiments use one RTX PRO 6000 GPU with batch size 1
+- additional MSD datasets have not yet been evaluated
+- repeated trials across multiple random seeds remain to be completed
+- the present configuration does not support a strict paper-level performance-reproduction claim
 
-# 13. Repository Positioning / 仓库定位
+The next research steps are therefore well defined:
 
-This repository should be viewed as:
+1. extend the protocol to additional MSD datasets;
+2. standardize the full evaluation procedure;
+3. repeat key settings across random seeds; and
+4. isolate the source of `MedVisionLlama` instability under the present training configuration before moving closer to the original paper's setup.
 
-> ### paper reproduction + engineering validation + staged experimental analysis
+---
 
-本仓库定位为：
+## 12. Repository Positioning
 
-> ### 论文复现 + 工程验证 + 分阶段实验分析
+> **Paper reproduction · research-code engineering · controlled experimental analysis**
 
-It preserves not only the final results, but also the engineering debugging and experimental comparison process required to make the reproduction credible.
-
-它不仅展示最终结果，也保留了使复现可信所必需的工程排障与实验对照过程。
+This repository preserves more than final numbers. It records the debugging decisions, evaluation safeguards, experimental comparisons, and evidence-based interpretation necessary to make a reproduction credible and useful for subsequent research.
